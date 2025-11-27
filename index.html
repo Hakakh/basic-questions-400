@@ -1,0 +1,1299 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bilingual Flashcards: English & Vietnamese</title>
+    <meta name="description" content="An interactive language learning game to practice reading and translating between English and Vietnamese. Features large, readable text and a step-by-step learning flow.">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="importmap">
+    {
+      "imports": {
+        "react-dom/client": "https://esm.sh/react-dom@18.2.0/client",
+        "react": "https://esm.sh/react@18.2.0"
+      }
+    }
+    </script>
+    <style>
+      @keyframes fade-in {
+        from { opacity: 0; transform: translateY(10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .animate-fade-in {
+        animation: fade-in 0.5s ease-out forwards;
+      }
+    </style>
+</head>
+<body>
+    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <div id="root"></div>
+    <script type="module">
+        import React, { useState, useEffect, useMemo, useCallback } from 'react';
+        import ReactDOM from 'react-dom/client';
+
+        // --- From types.ts ---
+        const GameState = {
+            READ: 'READ',
+            TRANSLATE: 'TRANSLATE',
+            REVEAL: 'REVEAL',
+            COMPLETE: 'COMPLETE',
+        };
+
+        const AppState = {
+            SELECT_TOPIC: 'SELECT_TOPIC',
+            PLAY_GAME: 'PLAY_GAME'
+        };
+
+        // --- Data Handling ---
+        
+        const RAW_GAME_DATA = [
+  {
+    question_en: "What's your name?",
+    question_vi: "Tên bạn là gì?",
+    answers: [
+      { en: "My name is Linda.", vi: "Tên của tôi là Linda." },
+      { en: "You can call me Tom.", vi: "Bạn có thể gọi tôi là Tom." },
+      { en: "I am Peter.", vi: "Tôi là Peter." }
+    ]
+  },
+  {
+    question_en: "How old are you?",
+    question_vi: "Bạn bao nhiêu tuổi?",
+    answers: [
+      { en: "I am ten years old.", vi: "Tôi mười tuổi." },
+      { en: "I am twenty five.", vi: "Tôi hai mươi lăm tuổi." },
+      { en: "I'm twelve.", vi: "Tôi mười hai tuổi." }
+    ]
+  },
+  {
+    question_en: "Where are you from?",
+    question_vi: "Bạn đến từ đâu?",
+    answers: [
+      { en: "I am from Vietnam.", vi: "Tôi đến từ Việt Nam." },
+      { en: "I come from America.", vi: "Tôi đến từ Mỹ." },
+      { en: "I'm from Japan.", vi: "Tôi đến từ Nhật Bản." }
+    ]
+  },
+  {
+    question_en: "Where do you live?",
+    question_vi: "Bạn sống ở đâu?",
+    answers: [
+      { en: "I live in Hanoi.", vi: "Tôi sống ở Hà Nội." },
+      { en: "I live on a big street.", vi: "Tôi sống trên một con đường lớn." },
+      { en: "My house is near the school.", vi: "Nhà tôi ở gần trường học." }
+    ]
+  },
+  {
+    question_en: "What do you do?",
+    question_vi: "Bạn làm nghề gì?",
+    answers: [
+      { en: "I am a student.", vi: "Tôi là một học sinh." },
+      { en: "I am a teacher.", vi: "Tôi là một giáo viên." },
+      { en: "I work as a doctor.", vi: "Tôi làm nghề bác sĩ." }
+    ]
+  },
+  {
+    question_en: "How are you today?",
+    question_vi: "Hôm nay bạn thế nào?",
+    answers: [
+      { en: "I am fine thank you.", vi: "Tôi khỏe, cảm ơn bạn." },
+      { en: "I am very happy.", vi: "Tôi rất vui." },
+      { en: "I feel tired today.", vi: "Hôm nay tôi cảm thấy mệt." }
+    ]
+  },
+  {
+    question_en: "What time is it?",
+    question_vi: "Bây giờ là mấy giờ?",
+    answers: [
+      { en: "It is three o'clock.", vi: "Bây giờ là ba giờ đúng." },
+      { en: "It is half past nine.", vi: "Bây giờ là chín rưỡi." },
+      { en: "The time is ten fifteen.", vi: "Bây giờ là mười giờ mười lăm." }
+    ]
+  },
+  {
+    question_en: "What day is it today?",
+    question_vi: "Hôm nay là thứ mấy?",
+    answers: [
+      { en: "Today is Monday.", vi: "Hôm nay là thứ Hai." },
+      { en: "It is Friday today.", vi: "Hôm nay là thứ Sáu." },
+      { en: "I think it is Sunday.", vi: "Tôi nghĩ hôm nay là Chủ nhật." }
+    ]
+  },
+  {
+    question_en: "What's the weather like?",
+    question_vi: "Thời tiết hôm nay thế nào?",
+    answers: [
+      { en: "It is sunny today.", vi: "Hôm nay trời nắng." },
+      { en: "The weather is very cold.", vi: "Thời tiết rất lạnh." },
+      { en: "I think it will rain.", vi: "Tôi nghĩ trời sẽ mưa." }
+    ]
+  },
+  {
+    question_en: "What's your favorite thing?",
+    question_vi: "Bạn thích điều gì nhất?",
+    answers: [
+      { en: "I like reading books.", vi: "Tôi thích đọc sách." },
+      { en: "My favorite thing is my new bike.", vi: "Thứ yêu thích của tôi là chiếc xe đạp mới." },
+      { en: "I love playing with my dog.", vi: "Tôi thích chơi với chú chó của mình." }
+    ]
+  },
+  {
+    question_en: "Who is your best friend?",
+    question_vi: "Ai là bạn thân nhất của bạn?",
+    answers: [
+      { en: "My best friend is named Anna.", vi: "Bạn thân nhất của tôi tên là Anna." },
+      { en: "Tom is my best friend.", vi: "Tom là bạn thân nhất của tôi." },
+      { en: "I have two best friends.", vi: "Tôi có hai người bạn thân." }
+    ]
+  },
+  {
+    question_en: "Do you like reading?",
+    question_vi: "Bạn có thích đọc sách không?",
+    answers: [
+      { en: "Yes I love reading.", vi: "Có, tôi rất thích đọc sách." },
+      { en: "No I do not like it.", vi: "Không, tôi không thích nó." },
+      { en: "I read sometimes.", vi: "Thỉnh thoảng tôi có đọc." }
+    ]
+  },
+  {
+    question_en: "Do you like music?",
+    question_vi: "Bạn có thích nghe nhạc không?",
+    answers: [
+      { en: "Yes I listen to music every day.", vi: "Có, tôi nghe nhạc mỗi ngày." },
+      { en: "No I prefer silence.", vi: "Không, tôi thích sự im lặng hơn." },
+      { en: "Music is okay.", vi: "Âm nhạc cũng được." }
+    ]
+  },
+  {
+    question_en: "Do you like sports?",
+    question_vi: "Bạn có thích thể thao không?",
+    answers: [
+      { en: "Yes I play football.", vi: "Có, tôi chơi bóng đá." },
+      { en: "No I am not very active.", vi: "Không, tôi không năng động lắm." },
+      { en: "I like watching sports.", vi: "Tôi thích xem thể thao." }
+    ]
+  },
+  {
+    question_en: "Do you play any instruments?",
+    question_vi: "Bạn có chơi nhạc cụ nào không?",
+    answers: [
+      { en: "Yes I play the piano.", vi: "Có, tôi chơi piano." },
+      { en: "No I am not musical.", vi: "Không, tôi không có năng khiếu âm nhạc." },
+      { en: "I can play the guitar a little.", vi: "Tôi có thể chơi guitar một chút." }
+    ]
+  },
+  {
+    question_en: "Do you have any pets?",
+    question_vi: "Bạn có nuôi thú cưng không?",
+    answers: [
+      { en: "Yes I have a small dog.", vi: "Có, tôi có một chú chó nhỏ." },
+      { en: "No I don't have any pets.", vi: "Không, tôi không có thú cưng nào." },
+      { en: "I have a cat named Mimi.", vi: "Tôi có một con mèo tên là Mimi." }
+    ]
+  },
+  {
+    question_en: "What's your pet's name?",
+    question_vi: "Tên thú cưng của bạn là gì?",
+    answers: [
+      { en: "His name is Lucky.", vi: "Tên nó là Lucky." },
+      { en: "I call her Daisy.", vi: "Tôi gọi nó là Daisy." },
+      { en: "My dog's name is Max.", vi: "Tên chú chó của tôi là Max." }
+    ]
+  },
+  {
+    question_en: "What's your hobby?",
+    question_vi: "Sở thích của bạn là gì?",
+    answers: [
+      { en: "My hobby is drawing.", vi: "Sở thích của tôi là vẽ." },
+      { en: "I like to collect stamps.", vi: "Tôi thích sưu tập tem." },
+      { en: "I enjoy gardening.", vi: "Tôi thích làm vườn." }
+    ]
+  },
+  {
+    question_en: "What do you do in your free time?",
+    question_vi: "Bạn làm gì vào thời gian rảnh?",
+    answers: [
+      { en: "I watch movies in my free time.", vi: "Tôi xem phim vào thời gian rảnh." },
+      { en: "I usually go out with friends.", vi: "Tôi thường đi chơi với bạn bè." },
+      { en: "I like to relax at home.", vi: "Tôi thích thư giãn ở nhà." }
+    ]
+  },
+  {
+    question_en: "What time do you wake up?",
+    question_vi: "Bạn thường dậy lúc mấy giờ?",
+    answers: [
+      { en: "I wake up at seven AM.", vi: "Tôi thức dậy lúc bảy giờ sáng." },
+      { en: "I usually get up around eight.", vi: "Tôi thường thức dậy vào khoảng tám giờ." },
+      { en: "I wake up early.", vi: "Tôi thức dậy sớm." }
+    ]
+  },
+  {
+    question_en: "What time do you go to bed?",
+    question_vi: "Bạn thường đi ngủ lúc mấy giờ?",
+    answers: [
+      { en: "I go to bed at ten PM.", vi: "Tôi đi ngủ lúc mười giờ tối." },
+      { en: "I usually sleep late.", vi: "Tôi thường ngủ muộn." },
+      { en: "I go to sleep around eleven.", vi: "Tôi đi ngủ vào khoảng mười một giờ." }
+    ]
+  },
+  {
+    question_en: "What do you eat for breakfast?",
+    question_vi: "Bạn ăn gì vào bữa sáng?",
+    answers: [
+      { en: "I eat bread and eggs.", vi: "Tôi ăn bánh mì và trứng." },
+      { en: "I usually have noodles for breakfast.", vi: "Tôi thường ăn mì vào bữa sáng." },
+      { en: "I just drink a cup of coffee.", vi: "Tôi chỉ uống một tách cà phê." }
+    ]
+  },
+  {
+    question_en: "What do you eat for lunch?",
+    question_vi: "Bạn ăn gì vào bữa trưa?",
+    answers: [
+      { en: "I eat rice and chicken.", vi: "Tôi ăn cơm và gà." },
+      { en: "I often have a sandwich.", vi: "Tôi thường ăn bánh sandwich." },
+      { en: "I usually eat leftovers.", vi: "Tôi thường ăn thức ăn thừa." }
+    ]
+  },
+  {
+    question_en: "What do you eat for dinner?",
+    question_vi: "Bạn ăn gì vào bữa tối?",
+    answers: [
+      { en: "My family eats together.", vi: "Gia đình tôi ăn tối cùng nhau." },
+      { en: "We often eat fish for dinner.", vi: "Chúng tôi thường ăn cá vào bữa tối." },
+      { en: "I have a big dinner.", vi: "Tôi có một bữa tối thịnh soạn." }
+    ]
+  },
+  {
+    question_en: "How do you go out?",
+    question_vi: "Bạn ra ngoài bằng cách nào?",
+    answers: [
+      { en: "I ride my motorbike.", vi: "Tôi đi xe máy." },
+      { en: "I usually take the bus.", vi: "Tôi thường đi xe buýt." },
+      { en: "My father drives me.", vi: "Bố tôi chở tôi đi." }
+    ]
+  },
+  {
+    question_en: "Who do you go out with?",
+    question_vi: "Bạn đi chơi với ai?",
+    answers: [
+      { en: "I go out with my friends.", vi: "Tôi đi chơi với bạn bè của tôi." },
+      { en: "I usually hang out with my cousin.", vi: "Tôi thường đi chơi với anh họ của tôi." },
+      { en: "I go with my family.", vi: "Tôi đi cùng gia đình." }
+    ]
+  },
+  {
+    question_en: "What do you do after dinner?",
+    question_vi: "Bạn làm gì sau bữa tối?",
+    answers: [
+      { en: "I watch TV after dinner.", vi: "Tôi xem TV sau bữa tối." },
+      { en: "I do my homework.", vi: "Tôi làm bài tập về nhà." },
+      { en: "I usually read a book.", vi: "Tôi thường đọc một cuốn sách." }
+    ]
+  },
+  {
+    question_en: "What do you do before sleeping?",
+    question_vi: "Bạn làm gì trước khi đi ngủ?",
+    answers: [
+      { en: "I brush my teeth.", vi: "Tôi đánh răng." },
+      { en: "I listen to some music.", vi: "Tôi nghe một chút nhạc." },
+      { en: "I read a story before I sleep.", vi: "Tôi đọc một câu chuyện trước khi ngủ." }
+    ]
+  },
+  {
+    question_en: "Can you swim?",
+    question_vi: "Bạn có biết bơi không?",
+    answers: [
+      { en: "Yes I can swim very well.", vi: "Có, tôi có thể bơi rất giỏi." },
+      { en: "No I am afraid of water.", vi: "Không, tôi sợ nước." },
+      { en: "I can swim a little.", vi: "Tôi có thể bơi một chút." }
+    ]
+  },
+  {
+    question_en: "Can you ride a bike?",
+    question_vi: "Bạn có biết đi xe đạp không?",
+    answers: [
+      { en: "Yes I ride my bike to school.", vi: "Có, tôi đạp xe đến trường." },
+      { en: "No I cannot ride a bike.", vi: "Không, tôi không biết đi xe đạp." },
+      { en: "I am learning to ride one.", vi: "Tôi đang học đi xe đạp." }
+    ]
+  },
+  {
+    question_en: "Can you dance?",
+    question_vi: "Bạn có biết nhảy không?",
+    answers: [
+      { en: "Yes I love dancing.", vi: "Có, tôi thích khiêu vũ." },
+      { en: "No I have two left feet.", vi: "Không, tôi nhảy rất tệ." },
+      { en: "I can dance a little.", vi: "Tôi có thể nhảy một chút." }
+    ]
+  },
+  {
+    question_en: "Can you sing?",
+    question_vi: "Bạn có biết hát không?",
+    answers: [
+      { en: "Yes I like singing.", vi: "Có, tôi thích hát." },
+      { en: "No my voice is not good.", vi: "Không, giọng của tôi không tốt." },
+      { en: "I only sing in the shower.", vi: "Tôi chỉ hát khi tắm." }
+    ]
+  },
+  {
+    question_en: "Can you draw?",
+    question_vi: "Bạn có biết vẽ không?",
+    answers: [
+      { en: "Yes I can draw pictures.", vi: "Có, tôi có thể vẽ tranh." },
+      { en: "No I am not good at art.", vi: "Không, tôi không giỏi nghệ thuật." },
+      { en: "I like to doodle sometimes.", vi: "Thỉnh thoảng tôi thích vẽ nguệch ngoạc." }
+    ]
+  },
+  {
+    question_en: "Can you cook?",
+    question_vi: "Bạn có biết nấu ăn không?",
+    answers: [
+      { en: "Yes I can cook simple meals.", vi: "Có, tôi có thể nấu những bữa ăn đơn giản." },
+      { en: "No my mother does all the cooking.", vi: "Không, mẹ tôi nấu ăn tất cả." },
+      { en: "I am learning how to cook.", vi: "Tôi đang học cách nấu ăn." }
+    ]
+  },
+  {
+    question_en: "What can you cook?",
+    question_vi: "Bạn có thể nấu món gì?",
+    answers: [
+      { en: "I can make fried rice.", vi: "Tôi có thể làm cơm chiên." },
+      { en: "I know how to cook pasta.", vi: "Tôi biết cách nấu mì ống." },
+      { en: "I can bake a cake.", vi: "Tôi có thể nướng một chiếc bánh." }
+    ]
+  },
+  {
+    question_en: "What are you afraid of?",
+    question_vi: "Bạn sợ điều gì?",
+    answers: [
+      { en: "I am afraid of ghosts.", vi: "Tôi sợ ma." },
+      { en: "I am scared of spiders.", vi: "Tôi sợ nhện." },
+      { en: "I do not like the dark.", vi: "Tôi không thích bóng tối." }
+    ]
+  },
+  {
+    question_en: "What makes you happy?",
+    question_vi: "Điều gì khiến bạn hạnh phúc?",
+    answers: [
+      { en: "Playing with my friends makes me happy.", vi: "Chơi với bạn bè làm tôi vui." },
+      { en: "Eating ice cream makes me happy.", vi: "Ăn kem làm tôi hạnh phúc." },
+      { en: "My family makes me happy.", vi: "Gia đình làm tôi hạnh phúc." }
+    ]
+  },
+  {
+    question_en: "What makes you sad?",
+    question_vi: "Điều gì khiến bạn buồn?",
+    answers: [
+      { en: "I feel sad when I am alone.", vi: "Tôi cảm thấy buồn khi ở một mình." },
+      { en: "Bad grades make me sad.", vi: "Điểm kém làm tôi buồn." },
+      { en: "Watching a sad movie makes me cry.", vi: "Xem một bộ phim buồn khiến tôi khóc." }
+    ]
+  },
+  {
+    question_en: "What are you good at?",
+    question_vi: "Bạn giỏi về điều gì?",
+    answers: [
+      { en: "I am good at mathematics.", vi: "Tôi giỏi toán." },
+      { en: "I am very good at sports.", vi: "Tôi rất giỏi thể thao." },
+      { en: "I think I am good at drawing.", vi: "Tôi nghĩ tôi vẽ giỏi." }
+    ]
+  },
+  {
+    question_en: "What are you bad at?",
+    question_vi: "Bạn chưa giỏi ở điểm nào?",
+    answers: [
+      { en: "I am bad at singing.", vi: "Tôi hát dở." },
+      { en: "I am not good at cooking.", vi: "Tôi không giỏi nấu ăn." },
+      { en: "My English is not very good.", vi: "Tiếng Anh của tôi không tốt lắm." }
+    ]
+  },
+  {
+    question_en: "Who do you love the most?",
+    question_vi: "Bạn yêu ai nhất?",
+    answers: [
+      { en: "I love my mother the most.", vi: "Tôi yêu mẹ tôi nhất." },
+      { en: "I love my whole family.", vi: "Tôi yêu cả gia đình của mình." },
+      { en: "I love my dog very much.", vi: "Tôi yêu con chó của tôi rất nhiều." }
+    ]
+  },
+  {
+    question_en: "What do you do when it rains?",
+    question_vi: "Khi trời mưa bạn làm gì?",
+    answers: [
+      { en: "I stay at home and read.", vi: "Tôi ở nhà và đọc sách." },
+      { en: "I like to watch the rain.", vi: "Tôi thích ngắm mưa." },
+      { en: "I sleep when it rains.", vi: "Tôi ngủ khi trời mưa." }
+    ]
+  },
+  {
+    question_en: "What do you do when it's sunny?",
+    question_vi: "Khi trời nắng bạn làm gì?",
+    answers: [
+      { en: "I go to the park.", vi: "Tôi đi đến công viên." },
+      { en: "I like to go swimming.", vi: "Tôi thích đi bơi." },
+      { en: "I play outside with my friends.", vi: "Tôi chơi bên ngoài với bạn bè." }
+    ]
+  },
+  {
+    question_en: "What do you want for your birthday?",
+    question_vi: "Bạn muốn gì trong ngày sinh nhật?",
+    answers: [
+      { en: "I want a new bicycle.", vi: "Tôi muốn một chiếc xe đạp mới." },
+      { en: "I would like some books.", vi: "Tôi muốn một vài cuốn sách." },
+      { en: "I just want a nice party.", vi: "Tôi chỉ muốn một bữa tiệc vui vẻ." }
+    ]
+  },
+  {
+    question_en: "When is your birthday?",
+    question_vi: "Sinh nhật của bạn là khi nào?",
+    answers: [
+      { en: "My birthday is in June.", vi: "Sinh nhật của tôi vào tháng Sáu." },
+      { en: "It is on the fifth of October.", vi: "Đó là vào ngày năm tháng Mười." },
+      { en: "My birthday is next week.", vi: "Sinh nhật của tôi vào tuần tới." }
+    ]
+  },
+  {
+    question_en: "How do you celebrate your birthday?",
+    question_vi: "Bạn tổ chức sinh nhật như thế nào?",
+    answers: [
+      { en: "I have a party with my friends.", vi: "Tôi có một bữa tiệc với bạn bè." },
+      { en: "My family has a special dinner.", vi: "Gia đình tôi có một bữa tối đặc biệt." },
+      { en: "I eat a lot of cake.", vi: "Tôi ăn rất nhiều bánh." }
+    ]
+  },
+  {
+    question_en: "What did you do yesterday?",
+    question_vi: "Hôm qua bạn làm gì?",
+    answers: [
+      { en: "I went to school yesterday.", vi: "Hôm qua tôi đã đến trường." },
+      { en: "I stayed home and cleaned my room.", vi: "Tôi ở nhà và dọn dẹp phòng của mình." },
+      { en: "I visited my grandmother.", vi: "Tôi đã đến thăm bà của tôi." }
+    ]
+  },
+  {
+    question_en: "What will you do tomorrow?",
+    question_vi: "Ngày mai bạn sẽ làm gì?",
+    answers: [
+      { en: "I will go shopping tomorrow.", vi: "Ngày mai tôi sẽ đi mua sắm." },
+      { en: "I have to do my homework.", vi: "Tôi phải làm bài tập về nhà." },
+      { en: "I plan to meet my friends.", vi: "Tôi định gặp gỡ bạn bè." }
+    ]
+  },
+  {
+    question_en: "Do you like English?",
+    question_vi: "Bạn có thích tiếng Anh không?",
+    answers: [
+      { en: "Yes English is my favorite subject.", vi: "Có, tiếng Anh là môn học yêu thích của tôi." },
+      { en: "No it is very difficult.", vi: "Không, nó rất khó." },
+      { en: "I think English is interesting.", vi: "Tôi nghĩ tiếng Anh rất thú vị." }
+    ]
+  },
+  {
+    question_en: "Why do you learn English?",
+    question_vi: "Tại sao bạn học tiếng Anh?",
+    answers: [
+      { en: "I want to travel the world.", vi: "Tôi muốn đi du lịch khắp thế giới." },
+      { en: "It is important for my job.", vi: "Nó quan trọng cho công việc của tôi." },
+      { en: "I learn English to watch movies.", vi: "Tôi học tiếng Anh để xem phim." }
+    ]
+  },
+  {
+    question_en: "How do you practice English?",
+    question_vi: "Bạn luyện tiếng Anh như thế nào?",
+    answers: [
+      { en: "I talk with foreign friends.", vi: "Tôi nói chuyện với những người bạn nước ngoài." },
+      { en: "I watch videos in English.", vi: "Tôi xem video bằng tiếng Anh." },
+      { en: "I read English books every day.", vi: "Tôi đọc sách tiếng Anh mỗi ngày." }
+    ]
+  },
+  {
+    question_en: "Who helps you learn English?",
+    question_vi: "Ai giúp bạn học tiếng Anh?",
+    answers: [
+      { en: "My teacher helps me a lot.", vi: "Giáo viên của tôi giúp tôi rất nhiều." },
+      { en: "My friend practices with me.", vi: "Bạn tôi luyện tập cùng tôi." },
+      { en: "I learn by myself.", vi: "Tôi tự học." }
+    ]
+  },
+  {
+    question_en: "What color do you like?",
+    question_vi: "Bạn thích màu gì?",
+    answers: [
+      { en: "I like the color blue.", vi: "Tôi thích màu xanh dương." },
+      { en: "My favorite color is pink.", vi: "Màu yêu thích của tôi là màu hồng." },
+      { en: "I like bright colors.", vi: "Tôi thích những màu sắc tươi sáng." }
+    ]
+  },
+  {
+    question_en: "What fruit do you like?",
+    question_vi: "Bạn thích loại trái cây nào?",
+    answers: [
+      { en: "I like to eat apples.", vi: "Tôi thích ăn táo." },
+      { en: "My favorite fruit is mango.", vi: "Trái cây yêu thích của tôi là xoài." },
+      { en: "I like all kinds of fruit.", vi: "Tôi thích tất cả các loại trái cây." }
+    ]
+  },
+  {
+    question_en: "What animal do you like?",
+    question_vi: "Bạn thích con vật nào?",
+    answers: [
+      { en: "I like dogs because they are loyal.", vi: "Tôi thích chó vì chúng trung thành." },
+      { en: "I think cats are very cute.", vi: "Tôi nghĩ mèo rất dễ thương." },
+      { en: "My favorite animal is the lion.", vi: "Con vật yêu thích của tôi là sư tử." }
+    ]
+  },
+  {
+    question_en: "What food do you like?",
+    question_vi: "Bạn thích món ăn nào?",
+    answers: [
+      { en: "I like to eat pizza.", vi: "Tôi thích ăn pizza." },
+      { en: "My favorite food is Pho.", vi: "Món ăn yêu thích của tôi là Phở." },
+      { en: "I enjoy spicy food.", vi: "Tôi thích đồ ăn cay." }
+    ]
+  },
+  {
+    question_en: "What drink do you like?",
+    question_vi: "Bạn thích đồ uống nào?",
+    answers: [
+      { en: "I like to drink orange juice.", vi: "Tôi thích uống nước cam." },
+      { en: "My favorite drink is bubble tea.", vi: "Đồ uống yêu thích của tôi là trà sữa trân châu." },
+      { en: "I only drink water.", vi: "Tôi chỉ uống nước lọc." }
+    ]
+  },
+  {
+    question_en: "What song do you like?",
+    question_vi: "Bạn thích bài hát nào?",
+    answers: [
+      { en: "I like pop music.", vi: "Tôi thích nhạc pop." },
+      { en: "My favorite song is very old.", vi: "Bài hát yêu thích của tôi rất cũ." },
+      { en: "I listen to many different songs.", vi: "Tôi nghe nhiều bài hát khác nhau." }
+    ]
+  },
+  {
+    question_en: "What movie do you like?",
+    question_vi: "Bạn thích bộ phim nào?",
+    answers: [
+      { en: "I like watching cartoons.", vi: "Tôi thích xem phim hoạt hình." },
+      { en: "My favorite movie is an action movie.", vi: "Bộ phim yêu thích của tôi là phim hành động." },
+      { en: "I enjoy romantic comedies.", vi: "Tôi thích phim hài lãng mạn." }
+    ]
+  },
+  {
+    question_en: "What country do you like?",
+    question_vi: "Bạn thích đất nước nào?",
+    answers: [
+      { en: "I would like to visit Japan.", vi: "Tôi muốn đến thăm Nhật Bản." },
+      { en: "I think Italy is beautiful.", vi: "Tôi nghĩ nước Ý rất đẹp." },
+      { en: "I love my country Vietnam.", vi: "Tôi yêu đất nước Việt Nam của tôi." }
+    ]
+  },
+  {
+    question_en: "What city do you want to visit?",
+    question_vi: "Bạn muốn đến thành phố nào?",
+    answers: [
+      { en: "I want to visit Paris.", vi: "Tôi muốn đến thăm Paris." },
+      { en: "I hope to see New York City.", vi: "Tôi hy vọng được thấy thành phố New York." },
+      { en: "I dream of going to Tokyo.", vi: "Tôi mơ ước được đến Tokyo." }
+    ]
+  },
+  {
+    question_en: "Where do you want to travel?",
+    question_vi: "Bạn muốn đi du lịch ở đâu?",
+    answers: [
+      { en: "I want to travel to Europe.", vi: "Tôi muốn đi du lịch châu Âu." },
+      { en: "I would like to see the mountains.", vi: "Tôi muốn ngắm nhìn những ngọn núi." },
+      { en: "I want to go to the beach.", vi: "Tôi muốn đi biển." }
+    ]
+  },
+  {
+    question_en: "Do you like to draw?",
+    question_vi: "Bạn có thích vẽ không?",
+    answers: [
+      { en: "Yes drawing is my hobby.", vi: "Có, vẽ là sở thích của tôi." },
+      { en: "No I am not good at it.", vi: "Không, tôi không giỏi môn này." },
+      { en: "I like it a little.", vi: "Tôi hơi thích nó một chút." }
+    ]
+  },
+  {
+    question_en: "Do you like to cook?",
+    question_vi: "Bạn có thích nấu ăn không?",
+    answers: [
+      { en: "Yes I enjoy cooking for my family.", vi: "Có, tôi thích nấu ăn cho gia đình." },
+      { en: "No I prefer eating.", vi: "Không, tôi thích ăn hơn." },
+      { en: "I cook sometimes on the weekend.", vi: "Tôi thỉnh thoảng nấu ăn vào cuối tuần." }
+    ]
+  },
+  {
+    question_en: "What do you do in the morning?",
+    question_vi: "Bạn làm gì vào buổi sáng?",
+    answers: [
+      { en: "I eat breakfast and go to school.", vi: "Tôi ăn sáng và đi học." },
+      { en: "I exercise in the morning.", vi: "Tôi tập thể dục vào buổi sáng." },
+      { en: "I always wake up late.", vi: "Tôi luôn thức dậy muộn." }
+    ]
+  },
+  {
+    question_en: "What do you do in the evening?",
+    question_vi: "Bạn làm gì vào buổi tối?",
+    answers: [
+      { en: "I have dinner with my family.", vi: "Tôi ăn tối cùng gia đình." },
+      { en: "I usually do my homework.", vi: "Tôi thường làm bài tập về nhà." },
+      { en: "I watch movies in the evening.", vi: "Tôi xem phim vào buổi tối." }
+    ]
+  },
+  {
+    question_en: "What are you wearing?",
+    question_vi: "Bạn đang mặc gì?",
+    answers: [
+      { en: "I am wearing a t-shirt and shorts.", vi: "Tôi đang mặc áo phông và quần đùi." },
+      { en: "I am in my school uniform.", vi: "Tôi đang mặc đồng phục đi học." },
+      { en: "I am wearing a blue dress.", vi: "Tôi đang mặc một chiếc váy màu xanh." }
+    ]
+  },
+  {
+    question_en: "What color are your shoes?",
+    question_vi: "Giày của bạn màu gì?",
+    answers: [
+      { en: "My shoes are white.", vi: "Giày của tôi màu trắng." },
+      { en: "I am wearing black shoes.", vi: "Tôi đang đi giày màu đen." },
+      { en: "They are red.", vi: "Chúng màu đỏ." }
+    ]
+  },
+  {
+    question_en: "What's in your bag?",
+    question_vi: "Trong túi bạn có gì?",
+    answers: [
+      { en: "I have books and pens.", vi: "Tôi có sách và bút." },
+      { en: "There is a wallet in my bag.", vi: "Có một cái ví trong túi của tôi." },
+      { en: "I have my phone and my keys.", vi: "Tôi có điện thoại và chìa khóa." }
+    ]
+  },
+  {
+    question_en: "Do you like shopping?",
+    question_vi: "Bạn có thích mua sắm không?",
+    answers: [
+      { en: "Yes I love shopping for new clothes.", vi: "Có, tôi thích mua sắm quần áo mới." },
+      { en: "No I think it is boring.", vi: "Không, tôi nghĩ nó nhàm chán." },
+      { en: "I go shopping sometimes.", vi: "Tôi thỉnh thoảng đi mua sắm." }
+    ]
+  },
+  {
+    question_en: "Where do you go shopping?",
+    question_vi: "Bạn đi mua sắm ở đâu?",
+    answers: [
+      { en: "I go shopping at the mall.", vi: "Tôi đi mua sắm ở trung tâm thương mại." },
+      { en: "I usually buy things at the market.", vi: "Tôi thường mua đồ ở chợ." },
+      { en: "I like to shop online.", vi: "Tôi thích mua sắm trực tuyến." }
+    ]
+  },
+  {
+    question_en: "Do you help your parents?",
+    question_vi: "Bạn có giúp bố mẹ không?",
+    answers: [
+      { en: "Yes I always help them.", vi: "Có, tôi luôn giúp đỡ họ." },
+      { en: "I help them with the housework.", vi: "Tôi giúp họ làm việc nhà." },
+      { en: "I try to help when I can.", vi: "Tôi cố gắng giúp đỡ khi có thể." }
+    ]
+  },
+  {
+    question_en: "What do you do to help at home?",
+    question_vi: "Bạn giúp việc gì ở nhà?",
+    answers: [
+      { en: "I clean my own room.", vi: "Tôi tự dọn phòng của mình." },
+      { en: "I help my mom cook dinner.", vi: "Tôi giúp mẹ nấu bữa tối." },
+      { en: "I wash the dishes sometimes.", vi: "Thỉnh thoảng tôi rửa bát." }
+    ]
+  },
+  {
+    question_en: "Do you clean your room?",
+    question_vi: "Bạn có dọn phòng không?",
+    answers: [
+      { en: "Yes I clean it every weekend.", vi: "Có, tôi dọn dẹp nó vào mỗi cuối tuần." },
+      { en: "No my room is very messy.", vi: "Không, phòng của tôi rất bừa bộn." },
+      { en: "I clean it when my mom asks.", vi: "Tôi dọn dẹp nó khi mẹ tôi yêu cầu." }
+    ]
+  },
+  {
+    question_en: "Do you make your bed?",
+    question_vi: "Bạn có gấp chăn màn không?",
+    answers: [
+      { en: "Yes I make my bed every morning.", vi: "Có, tôi dọn giường mỗi sáng." },
+      { en: "No I am too lazy.", vi: "Không, tôi lười lắm." },
+      { en: "I sometimes forget to do it.", vi: "Thỉnh thoảng tôi quên làm việc đó." }
+    ]
+  },
+  {
+    question_en: "Do you wash the dishes?",
+    question_vi: "Bạn có rửa bát không?",
+    answers: [
+      { en: "Yes I wash them after dinner.", vi: "Có, tôi rửa chúng sau bữa tối." },
+      { en: "No my sister washes them.", vi: "Không, chị gái tôi rửa chúng." },
+      { en: "We take turns to wash dishes.", vi: "Chúng tôi thay phiên nhau rửa bát." }
+    ]
+  },
+  {
+    question_en: "Do you water the plants?",
+    question_vi: "Bạn có tưới cây không?",
+    answers: [
+      { en: "Yes I water them every day.", vi: "Có, tôi tưới chúng hàng ngày." },
+      { en: "No my grandmother does it.", vi: "Không, bà tôi làm việc đó." },
+      { en: "We have a lot of plants.", vi: "Chúng tôi có rất nhiều cây." }
+    ]
+  },
+  {
+    question_en: "What do you do on weekends?",
+    question_vi: "Bạn làm gì vào cuối tuần?",
+    answers: [
+      { en: "I usually visit my grandparents.", vi: "Tôi thường đến thăm ông bà." },
+      { en: "I play sports with my friends.", vi: "Tôi chơi thể thao với bạn bè." },
+      { en: "I just relax at home.", vi: "Tôi chỉ thư giãn ở nhà." }
+    ]
+  },
+  {
+    question_en: "Where do you go on Sundays?",
+    question_vi: "Bạn đi đâu vào Chủ nhật?",
+    answers: [
+      { en: "I go to the coffee shop.", vi: "Tôi đến quán cà phê." },
+      { en: "My family goes to the park.", vi: "Gia đình tôi đi công viên." },
+      { en: "I usually stay home on Sundays.", vi: "Tôi thường ở nhà vào Chủ nhật." }
+    ]
+  },
+  {
+    question_en: "What do you do with your family?",
+    question_vi: "Bạn làm gì cùng gia đình?",
+    answers: [
+      { en: "We watch movies together.", vi: "Chúng tôi xem phim cùng nhau." },
+      { en: "We eat dinner together every night.", vi: "Chúng tôi ăn tối cùng nhau mỗi tối." },
+      { en: "We go on trips on holidays.", vi: "Chúng tôi đi du lịch vào các kỳ nghỉ." }
+    ]
+  },
+  {
+    question_en: "Who cooks in your family?",
+    question_vi: "Ai nấu ăn trong gia đình bạn?",
+    answers: [
+      { en: "My mother is the main cook.", vi: "Mẹ tôi là đầu bếp chính." },
+      { en: "My father cooks sometimes.", vi: "Bố tôi thỉnh thoảng nấu ăn." },
+      { en: "Everyone in my family can cook.", vi: "Mọi người trong gia đình tôi đều biết nấu ăn." }
+    ]
+  },
+  {
+    question_en: "Who washes the clothes?",
+    question_vi: "Ai giặt quần áo trong nhà bạn?",
+    answers: [
+      { en: "My mother washes the clothes.", vi: "Mẹ tôi giặt quần áo." },
+      { en: "We have a washing machine.", vi: "Chúng tôi có một máy giặt." },
+      { en: "I wash my own clothes.", vi: "Tôi tự giặt quần áo của mình." }
+    ]
+  },
+  {
+    question_en: "Who helps you at home?",
+    question_vi: "Ai giúp bạn ở nhà?",
+    answers: [
+      { en: "My parents help me.", vi: "Bố mẹ giúp tôi." },
+      { en: "My older sister helps me a lot.", vi: "Chị gái giúp tôi rất nhiều." },
+      { en: "My whole family helps each other.", vi: "Cả gia đình tôi giúp đỡ lẫn nhau." }
+    ]
+  },
+  {
+    question_en: "What time do you have dinner?",
+    question_vi: "Bạn ăn tối lúc mấy giờ?",
+    answers: [
+      { en: "I have dinner at seven PM.", vi: "Tôi ăn tối lúc bảy giờ tối." },
+      { en: "We usually eat around eight.", vi: "Chúng tôi thường ăn vào khoảng tám giờ." },
+      { en: "Our dinner time is flexible.", vi: "Giờ ăn tối của chúng tôi linh hoạt." }
+    ]
+  },
+  {
+    question_en: "Do you like summer?",
+    question_vi: "Bạn có thích mùa hè không?",
+    answers: [
+      { en: "Yes I love summer because of vacation.", vi: "Có, tôi yêu mùa hè vì có kỳ nghỉ." },
+      { en: "No it is too hot.", vi: "Không, trời quá nóng." },
+      { en: "Summer is my favorite season.", vi: "Mùa hè là mùa yêu thích của tôi." }
+    ]
+  },
+  {
+    question_en: "Do you like winter?",
+    question_vi: "Bạn có thích mùa đông không?",
+    answers: [
+      { en: "Yes I like the cold weather.", vi: "Có, tôi thích thời tiết lạnh." },
+      { en: "No I do not like winter.", vi: "Không, tôi không thích mùa đông." },
+      { en: "I like wearing warm clothes.", vi: "Tôi thích mặc quần áo ấm." }
+    ]
+  },
+  {
+    question_en: "Do you like rain?",
+    question_vi: "Bạn có thích mưa không?",
+    answers: [
+      { en: "Yes I think rain is romantic.", vi: "Có, tôi nghĩ mưa rất lãng mạn." },
+      { en: "No it makes me feel sad.", vi: "Không, nó làm tôi cảm thấy buồn." },
+      { en: "I like the sound of rain.", vi: "Tôi thích tiếng mưa." }
+    ]
+  },
+  {
+    question_en: "Do you like snow?",
+    question_vi: "Bạn có thích tuyết không?",
+    answers: [
+      { en: "Yes I want to build a snowman.", vi: "Có, tôi muốn làm một người tuyết." },
+      { en: "I have never seen snow.", vi: "Tôi chưa bao giờ nhìn thấy tuyết." },
+      { en: "I think snow is beautiful.", vi: "Tôi nghĩ tuyết rất đẹp." }
+    ]
+  },
+  {
+    question_en: "Do you watch TV?",
+    question_vi: "Bạn có xem TV không?",
+    answers: [
+      { en: "Yes I watch TV every evening.", vi: "Có, tôi xem TV mỗi tối." },
+      { en: "No I prefer to read books.", vi: "Không, tôi thích đọc sách hơn." },
+      { en: "I watch TV on the weekends.", vi: "Tôi xem TV vào cuối tuần." }
+    ]
+  },
+  {
+    question_en: "What do you watch on TV?",
+    question_vi: "Bạn xem gì trên TV?",
+    answers: [
+      { en: "I watch cartoons and movies.", vi: "Tôi xem phim hoạt hình và phim điện ảnh." },
+      { en: "I like to watch the news.", vi: "Tôi thích xem tin tức." },
+      { en: "I watch reality shows.", vi: "Tôi xem các chương trình thực tế." }
+    ]
+  },
+  {
+    question_en: "Do you like cartoons?",
+    question_vi: "Bạn có thích phim hoạt hình không?",
+    answers: [
+      { en: "Yes I love watching cartoons.", vi: "Có, tôi thích xem phim hoạt hình." },
+      { en: "No I think they are for kids.", vi: "Không, tôi nghĩ chúng dành cho trẻ em." },
+      { en: "I still watch them sometimes.", vi: "Thỉnh thoảng tôi vẫn xem chúng." }
+    ]
+  },
+  {
+    question_en: "What's your favorite cartoon?",
+    question_vi: "Bộ phim hoạt hình bạn thích là gì?",
+    answers: [
+      { en: "My favorite cartoon is Tom and Jerry.", vi: "Phim hoạt hình yêu thích của tôi là Tom và Jerry." },
+      { en: "I really like SpongeBob.", vi: "Tôi rất thích SpongeBob." },
+      { en: "I have many favorite cartoons.", vi: "Tôi có nhiều phim hoạt hình yêu thích." }
+    ]
+  },
+  {
+    question_en: "Do you play games?",
+    question_vi: "Bạn có chơi trò chơi không?",
+    answers: [
+      { en: "Yes I play video games.", vi: "Có, tôi chơi trò chơi điện tử." },
+      { en: "No I do not have time for games.", vi: "Không, tôi không có thời gian cho trò chơi." },
+      { en: "I play board games with my family.", vi: "Tôi chơi cờ bàn với gia đình." }
+    ]
+  },
+  {
+    question_en: "What game do you play?",
+    question_vi: "Bạn chơi trò gì?",
+    answers: [
+      { en: "I often play football.", vi: "Tôi thường chơi bóng đá." },
+      { en: "I like to play chess.", vi: "Tôi thích chơi cờ vua." },
+      { en: "I play many different games.", vi: "Tôi chơi nhiều trò chơi khác nhau." }
+    ]
+  },
+  {
+    question_en: "Do you have a phone?",
+    question_vi: "Bạn có điện thoại không?",
+    answers: [
+      { en: "Yes I have a smartphone.", vi: "Có, tôi có một chiếc điện thoại thông minh." },
+      { en: "No my parents say I am too young.", vi: "Không, bố mẹ tôi nói tôi còn quá nhỏ." },
+      { en: "I share a phone with my brother.", vi: "Tôi dùng chung điện thoại với anh trai." }
+    ]
+  },
+  {
+    question_en: "What color is your phone?",
+    question_vi: "Điện thoại của bạn màu gì?",
+    answers: [
+      { en: "My phone is black.", vi: "Điện thoại của tôi màu đen." },
+      { en: "It has a blue case.", vi: "Nó có một cái ốp lưng màu xanh." },
+      { en: "The color is silver.", vi: "Nó màu bạc." }
+    ]
+  },
+  {
+    question_en: "Who do you call most often?",
+    question_vi: "Bạn thường gọi cho ai nhất?",
+    answers: [
+      { en: "I call my mother most often.", vi: "Tôi gọi cho mẹ tôi thường xuyên nhất." },
+      { en: "I talk to my best friend every day.", vi: "Tôi nói chuyện với bạn thân mỗi ngày." },
+      { en: "I usually call my grandparents.", vi: "Tôi thường gọi cho ông bà." }
+    ]
+  },
+  {
+    question_en: "How do you feel today?",
+    question_vi: "Hôm nay bạn cảm thấy thế nào?",
+    answers: [
+      { en: "I feel great today.", vi: "Hôm nay tôi cảm thấy tuyệt vời." },
+      { en: "I am a little tired.", vi: "Tôi hơi mệt một chút." },
+      { en: "I feel very happy and energetic.", vi: "Tôi cảm thấy rất vui và năng động." }
+    ]
+  },
+  {
+    question_en: "What are you doing now?",
+    question_vi: "Bây giờ bạn đang làm gì?",
+    answers: [
+      { en: "I am studying English.", vi: "Tôi đang học tiếng Anh." },
+      { en: "I am listening to music.", vi: "Tôi đang nghe nhạc." },
+      { en: "I am talking to you.", vi: "Tôi đang nói chuyện với bạn." }
+    ]
+  },
+  {
+    question_en: "What do you want to do today?",
+    question_vi: "Hôm nay bạn muốn làm gì?",
+    answers: [
+      { en: "I want to go to the cinema.", vi: "Tôi muốn đi xem phim." },
+      { en: "I want to finish my homework.", vi: "Tôi muốn hoàn thành bài tập về nhà." },
+      { en: "I just want to relax at home.", vi: "Tôi chỉ muốn thư giãn ở nhà." }
+    ]
+  }
+];
+
+        const TOPIC_TITLES = [
+             "1. Introduction & Personal Info 👤",
+             "2. Favorites & Interests ❤️",
+             "3. Daily Routine & Food 📅",
+             "4. Abilities & Emotions 🎭",
+             "5. Special Occasions & Weather 🎂",
+             "6. Learning & Preferences 📚",
+             "7. Favorites II (Entertainment & Travel) ✈️",
+             "8. Daily Activities & Clothing 👕",
+             "9. Chores & Family 🏠",
+             "10. Media, Seasons & Feelings 📱",
+             "11. Summary - Questions Only 📝"
+        ];
+
+        const TOPICS_DATA = [];
+        const ITEMS_PER_TOPIC = 10;
+
+        for (let i = 0; i < RAW_GAME_DATA.length; i += ITEMS_PER_TOPIC) {
+            const chunk = RAW_GAME_DATA.slice(i, i + ITEMS_PER_TOPIC);
+            const topicIndex = Math.floor(i / ITEMS_PER_TOPIC);
+            // Ensure we don't grab the Summary title by mistake in the loop if data length varies, 
+            // but here we just map 1-10.
+            const title = TOPIC_TITLES[topicIndex] || `Topic ${topicIndex + 1}`;
+
+            const pairs = chunk.map(item => {
+                const qEn = item.question_en;
+                const qVi = item.question_vi;
+                
+                const ansEn = item.answers.map(a => `• ${a.en}`).join('\n');
+                const ansVi = item.answers.map(a => `• ${a.vi}`).join('\n');
+
+                return {
+                    english: `Q: ${qEn}\n\nA:\n${ansEn}`,
+                    vietnamese: `Hỏi: ${qVi}\n\nTrả lời:\n${ansVi}`
+                };
+            });
+
+            TOPICS_DATA.push({
+                title: title,
+                pairs: pairs
+            });
+        }
+        
+        // Add Summary Topic (Topic 11) - Random 40 questions, no answers.
+        const summaryQuestions = [...RAW_GAME_DATA]
+            .sort(() => Math.random() - 0.5)
+            .slice(0, 40)
+            .map(item => ({
+                english: `Q: ${item.question_en}`,
+                vietnamese: `Hỏi: ${item.question_vi}`
+            }));
+            
+        TOPICS_DATA.push({
+            title: TOPIC_TITLES[10], // "11. Summary..."
+            pairs: summaryQuestions
+        });
+
+
+        // --- From App.tsx ---
+        const SpeakerIcon = ({ className }) => (
+            React.createElement('svg', { xmlns: "http://www.w3.org/2000/svg", className: className || "h-6 w-6", fill: "none", viewBox: "0 0 24 24", stroke: "currentColor", strokeWidth: 2 },
+                React.createElement('path', { strokeLinecap: "round", strokeLinejoin: "round", d: "M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" })
+            )
+        );
+
+        const App = () => {
+            const [appState, setAppState] = useState(AppState.SELECT_TOPIC);
+            const [selectedTopic, setSelectedTopic] = useState(null);
+
+            const [sentences, setSentences] = useState([]);
+            const [currentIndex, setCurrentIndex] = useState(0);
+            const [gameState, setGameState] = useState(GameState.READ);
+            const [isSpeaking, setIsSpeaking] = useState(false);
+            
+            // Voice settings
+            const [voices, setVoices] = useState([]);
+            const [selectedVoice, setSelectedVoice] = useState('');
+            
+            const canSpeak = 'speechSynthesis' in window;
+
+            useEffect(() => {
+                const loadVoices = () => {
+                    const availableVoices = window.speechSynthesis.getVoices();
+                    // Sort voices: English first, then others
+                    const sortedVoices = availableVoices.sort((a, b) => {
+                        const aEn = a.lang.toLowerCase().includes('en');
+                        const bEn = b.lang.toLowerCase().includes('en');
+                        if (aEn && !bEn) return -1;
+                        if (!aEn && bEn) return 1;
+                        return a.name.localeCompare(b.name);
+                    });
+                    setVoices(sortedVoices);
+                };
+
+                loadVoices();
+                if (window.speechSynthesis.onvoiceschanged !== undefined) {
+                    window.speechSynthesis.onvoiceschanged = loadVoices;
+                }
+            }, []);
+
+            const shuffleSentences = useCallback((pairs) => {
+                return [...pairs].sort(() => Math.random() - 0.5);
+            }, []);
+
+            const currentPair = useMemo(() => {
+                if (sentences.length === 0) {
+                    return { english: 'Loading...', vietnamese: 'Đang tải...' };
+                }
+                return sentences[currentIndex];
+            }, [sentences, currentIndex]);
+
+            const handleSpeak = useCallback((textToSpeak) => {
+                if (canSpeak && textToSpeak && textToSpeak !== 'Loading...') {
+                    // This regex removes a wide range of emojis and symbols.
+                    const emojiAndSymbolsRegex = /([\u2700-\u27BF]|[\uE000-\uF8FF]|\uD83C[\uDC00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|[\u2011-\u26FF]|\uD83E[\uDD10-\uDDFF])/g;
+                    
+                    // Also remove specific non-English words that are in the data.
+                    const nonEnglishWords = ['休憩', 'ภูมิใจ', '칠판'];
+                    const nonEnglishWordsRegex = new RegExp(nonEnglishWords.join('|'), 'gi');
+
+                    const cleanText = textToSpeak
+                        .replace(emojiAndSymbolsRegex, '')
+                        .replace(nonEnglishWordsRegex, '')
+                        .replace(/Q:|A:/g, '') // Remove Q: and A: markers for speech
+                        .replace(/•|—|-/g, '') // Remove bullets
+                        .replace(/\n/g, '. ') // Replace newlines with pause
+                        .replace(/  +/g, ' ') // Collapse multiple spaces
+                        .trim();
+
+                    const utterance = new SpeechSynthesisUtterance(cleanText);
+                    utterance.lang = 'en-US';
+                    
+                    if (selectedVoice) {
+                        const voiceObj = voices.find(v => v.name === selectedVoice);
+                        if (voiceObj) {
+                            utterance.voice = voiceObj;
+                        }
+                    }
+                    
+                    utterance.onstart = () => setIsSpeaking(true);
+                    utterance.onend = () => setIsSpeaking(false);
+                    utterance.onerror = () => setIsSpeaking(false);
+                    window.speechSynthesis.cancel();
+                    window.speechSynthesis.speak(utterance);
+                }
+            }, [canSpeak, voices, selectedVoice]);
+
+            const handleTopicSelect = useCallback((topic) => {
+                setSelectedTopic(topic);
+                // For the Summary topic, we might want to reshuffle every time it is selected, 
+                // but for now standard shuffle is fine.
+                setSentences(shuffleSentences(topic.pairs));
+                setCurrentIndex(0);
+                setGameState(GameState.READ);
+                setAppState(AppState.PLAY_GAME);
+            }, [shuffleSentences]);
+
+            const handleBackToTopics = useCallback(() => {
+                setAppState(AppState.SELECT_TOPIC);
+                setSelectedTopic(null);
+                setSentences([]);
+            }, []);
+            
+            const handleRestart = useCallback(() => {
+                if (selectedTopic) {
+                    setSentences(shuffleSentences(selectedTopic.pairs));
+                    setCurrentIndex(0);
+                    setGameState(GameState.READ);
+                }
+            }, [selectedTopic, shuffleSentences]);
+
+            const handleNextAction = useCallback(() => {
+                window.speechSynthesis.cancel();
+                if (gameState === GameState.READ) {
+                    setGameState(GameState.TRANSLATE);
+                } else if (gameState === GameState.TRANSLATE) {
+                    setGameState(GameState.REVEAL);
+                } else if (gameState === GameState.REVEAL) {
+                    if (currentIndex === sentences.length - 1) {
+                        setGameState(GameState.COMPLETE);
+                    } else {
+                        setCurrentIndex((prevIndex) => prevIndex + 1);
+                        setGameState(GameState.READ);
+                    }
+                }
+            }, [gameState, sentences.length, currentIndex]);
+            
+            const renderTopicSelection = () => (
+                React.createElement('div', { className: "w-full max-w-6xl mx-auto animate-fade-in" },
+                    React.createElement('header', { className: "text-center py-8" },
+                        React.createElement('h1', { className: "text-3xl sm:text-4xl font-bold text-sky-800" }, "Bilingual Flashcards 🇻🇳🇬🇧"),
+                        React.createElement('p', { className: "text-lg text-slate-600 mt-2 mb-4" }, "Choose a topic to start practicing Q&A!"),
+                        
+                         // Voice Selector
+                        canSpeak && React.createElement('div', { className: "flex justify-center items-center gap-2" },
+                            React.createElement('label', { htmlFor: "voice-select", className: "text-slate-700 font-medium text-sm" }, "Voice:"),
+                            React.createElement('select', {
+                                id: "voice-select",
+                                value: selectedVoice,
+                                onChange: (e) => setSelectedVoice(e.target.value),
+                                className: "bg-white/80 border border-slate-300 text-slate-700 text-sm rounded-lg focus:ring-indigo-500 focus:border-indigo-500 block p-2 max-w-xs shadow-sm"
+                            },
+                                React.createElement('option', { value: "" }, "Default Voice"),
+                                voices.map(v => (
+                                    React.createElement('option', { key: v.name, value: v.name }, `${v.name} (${v.lang})`)
+                                ))
+                            )
+                        )
+                    ),
+                    React.createElement('div', { className: "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4" },
+                        TOPICS_DATA.map((topic, idx) => (
+                            React.createElement('button', {
+                                key: topic.title,
+                                onClick: () => handleTopicSelect(topic),
+                                className: `bg-white/70 backdrop-blur-md p-4 rounded-lg shadow-md hover:shadow-xl text-slate-800 font-semibold text-center transition-all duration-300 ease-in-out transform hover:-translate-y-1 hover:scale-105 ${idx === 10 ? 'bg-amber-50 border-2 border-amber-200' : ''}`
+                            }, topic.title)
+                        ))
+                    )
+                )
+            );
+
+            const renderGame = () => {
+                const progress = sentences.length > 0 ? ((currentIndex + 1) / sentences.length) * 100 : 0;
+                const progressText = sentences.length > 0 ? `${currentIndex + 1} / ${sentences.length}` : '0 / 0';
+                const buttonText = (() => {
+                     switch (gameState) {
+                        case GameState.READ: return "Practice Translation ✍️";
+                        case GameState.TRANSLATE: return "Show English Answer 👀";
+                        case GameState.REVEAL: return "Next Sentence →";
+                        default: return "Next";
+                    }
+                })();
+
+                return (
+                    React.createElement('div', { className: "w-full max-w-4xl flex-grow flex flex-col animate-fade-in" },
+                        React.createElement('header', { className: "text-center py-4 relative" },
+                             React.createElement('button', {
+                                onClick: handleBackToTopics,
+                                className: "absolute left-0 top-1/2 -translate-y-1/2 text-indigo-600 hover:text-indigo-800 font-semibold transition-colors duration-200 p-2 rounded-md hover:bg-indigo-100"
+                            }, "← Change Topic"),
+                            React.createElement('h1', { className: "text-3xl sm:text-4xl font-bold text-sky-800" }, selectedTopic?.title || "Bilingual Flashcards"),
+                            React.createElement('p', { className: "text-lg text-slate-600 mt-1" }, "English & Vietnamese Practice")
+                        ),
+                        
+                        React.createElement('div', { className: "w-full my-4" },
+                            React.createElement('div', { className: "flex justify-between items-center text-sm text-slate-600 mb-1 px-1" },
+                                React.createElement('span', null, "Progress"),
+                                React.createElement('span', { className: "font-medium" }, gameState === GameState.COMPLETE ? `Complete! 🎉` : progressText)
+                            ),
+                            React.createElement('div', { className: "w-full h-3 bg-slate-300/80 rounded-full overflow-hidden" },
+                                React.createElement('div', {
+                                    className: "h-full bg-gradient-to-r from-sky-400 to-indigo-500 transition-all duration-500 ease-out",
+                                    style: { width: `${gameState === GameState.COMPLETE ? 100 : progress}%` }
+                                })
+                            )
+                        ),
+
+                        React.createElement('div', { className: "flex-grow flex items-center justify-center" },
+                            React.createElement('div', { className: "bg-white/70 backdrop-blur-md rounded-2xl shadow-lg p-6 sm:p-10 md:p-12 w-full text-center flex flex-col justify-center min-h-[350px] md:min-h-[450px]" },
+                                gameState === GameState.READ && (
+                                    React.createElement('div', { className: "space-y-6 animate-fade-in" },
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "READ (Tiếng Anh) 🧐"),
+                                            React.createElement('div', { className: "flex items-start justify-center gap-x-4" },
+                                                React.createElement('p', { className: "text-2xl md:text-3xl font-semibold text-slate-900 whitespace-pre-line text-left" }, currentPair.english),
+                                                canSpeak && React.createElement('button', { onClick: () => handleSpeak(currentPair.english), disabled: isSpeaking, className: `p-3 rounded-full transition-all duration-200 disabled:cursor-wait ${isSpeaking ? 'text-sky-600 bg-sky-100 animate-pulse' : 'text-slate-500 hover:bg-sky-100'}`, 'aria-label': "Read sentence aloud" }, React.createElement(SpeakerIcon, { className: "h-7 w-7" }))
+                                            )
+                                        ),
+                                        React.createElement('hr', { className: "border-slate-300 w-1/4 mx-auto" }),
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm text-slate-500 mb-2" }, "TRANSLATION (Tiếng Việt)"),
+                                            React.createElement('p', { className: "text-xl md:text-2xl text-slate-700 whitespace-pre-line text-left inline-block" }, currentPair.vietnamese)
+                                        )
+                                    )
+                                ),
+                                gameState === GameState.TRANSLATE && (
+                                    React.createElement('div', { className: "space-y-4 animate-fade-in" },
+                                        React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "TRANSLATE THIS TO ENGLISH ✍️"),
+                                        React.createElement('p', { className: "text-2xl md:text-3xl font-semibold text-slate-900 whitespace-pre-line text-left inline-block" }, currentPair.vietnamese)
+                                    )
+                                ),
+                                gameState === GameState.REVEAL && (
+                                     React.createElement('div', { className: "space-y-6 animate-fade-in" },
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm text-slate-500 mb-2" }, "YOUR SENTENCE (Tiếng Việt)"),
+                                            React.createElement('p', { className: "text-xl md:text-2xl text-slate-700 whitespace-pre-line text-left inline-block" }, currentPair.vietnamese)
+                                        ),
+                                        React.createElement('hr', { className: "border-slate-300 w-1/4 mx-auto" }),
+                                        React.createElement('div', null,
+                                            React.createElement('p', { className: "text-sm font-medium text-indigo-600 mb-2" }, "CORRECT ANSWER (Tiếng Anh) ✅"),
+                                             React.createElement('div', { className: "flex items-start justify-center gap-x-4" },
+                                                React.createElement('p', { className: "text-2xl md:text-3xl font-semibold text-slate-900 whitespace-pre-line text-left" }, currentPair.english),
+                                                canSpeak && React.createElement('button', { onClick: () => handleSpeak(currentPair.english), disabled: isSpeaking, className: `p-3 rounded-full transition-all duration-200 disabled:cursor-wait ${isSpeaking ? 'text-sky-600 bg-sky-100 animate-pulse' : 'text-slate-500 hover:bg-sky-100'}`, 'aria-label': "Read sentence aloud" }, React.createElement(SpeakerIcon, { className: "h-7 w-7" }))
+                                            )
+                                        )
+                                    )
+                                ),
+                                gameState === GameState.COMPLETE && (
+                                     React.createElement('div', { className: "space-y-4 animate-fade-in text-center" },
+                                        React.createElement('p', { className: "text-6xl md:text-7xl" }, "🎉"),
+                                        React.createElement('h2', { className: "text-3xl md:text-4xl font-bold text-sky-800" }, "Topic Complete!"),
+                                        React.createElement('p', { className: "text-lg text-slate-600" }, "You've finished all questions for this topic."),
+                                        React.createElement('div', { className: "flex flex-col sm:flex-row items-center justify-center gap-4 mt-8" },
+                                            React.createElement('button', {
+                                                onClick: handleRestart,
+                                                className: "w-full sm:w-auto bg-indigo-500 hover:bg-indigo-600 text-white font-bold text-lg py-3 px-6 rounded-full shadow-lg hover:shadow-indigo-500/50 transform hover:-translate-y-1 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-indigo-300"
+                                            }, "Play Topic Again 🔄"),
+                                            React.createElement('button', {
+                                                onClick: handleBackToTopics,
+                                                className: "w-full sm:w-auto bg-sky-500 hover:bg-sky-600 text-white font-bold text-lg py-3 px-6 rounded-full shadow-lg hover:shadow-sky-500/50 transform hover:-translate-y-1 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-sky-300"
+                                            }, "Choose Another Topic 📚")
+                                        )
+                                     )
+                                )
+                            )
+                        ),
+
+                        React.createElement('div', { className: "sticky bottom-0 py-4 mt-auto bg-slate-100/50 backdrop-blur-sm -mx-4 px-4 sm:-mx-6 sm:px-6" },
+                           gameState !== GameState.COMPLETE && React.createElement('button', {
+                                onClick: handleNextAction,
+                                disabled: sentences.length === 0,
+                                className: "w-full max-w-md mx-auto bg-indigo-500 hover:bg-indigo-600 disabled:bg-slate-400 disabled:cursor-not-allowed text-white font-bold text-lg py-4 px-8 rounded-full shadow-lg hover:shadow-indigo-500/50 transform hover:-translate-y-1 transition-all duration-300 ease-in-out focus:outline-none focus:ring-4 focus:ring-indigo-300"
+                            }, buttonText)
+                        )
+                    )
+                );
+            }
+
+            return (
+                React.createElement('main', { className: "min-h-screen bg-gradient-to-br from-slate-100 to-sky-200 text-slate-800 flex flex-col items-center justify-center p-4 sm:p-6 font-sans" },
+                   appState === AppState.SELECT_TOPIC ? renderTopicSelection() : renderGame()
+                )
+            );
+        };
+        
+        const rootElement = document.getElementById('root');
+        if (!rootElement) {
+          throw new Error("Could not find root element to mount to");
+        }
+
+        const root = ReactDOM.createRoot(rootElement);
+        root.render(
+          React.createElement(React.StrictMode, null, React.createElement(App, null))
+        );
+    </script>
+</body>
+</html>
